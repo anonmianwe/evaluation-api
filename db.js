@@ -2,8 +2,8 @@ const mysql = require('mysql2/promise');
 
 // กลุ่มการเชื่อมต่อ (pool) ไปที่ MySQL ค่าทั้งหมดอ่านจากไฟล์ .env
 const port = Number(process.env.DB_PORT || 3306);
-if (![3306, 3307].includes(port)) {
-  throw new Error('DB_PORT must be 3306 or 3307');
+if (![3306, 3307, 4000].includes(port)) {
+  throw new Error('DB_PORT must be 3306, 3307, or 4000');
 }
 
 const db = mysql.createPool({

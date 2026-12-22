@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>จัดการบุคลากร</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; background: #f5f5f5; color: #222; }
+    header { background: #1f3a5f; color: white; padding: 16px 24px; }
+    header h1 { margin: 0 0 8px; font-size: 24px; }
+    nav a { color: white; margin-right: 16px; }
+    main { display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; }
+    .box { flex: 1 1 360px; background: white; padding: 16px; border: 1px solid #ddd; }
+    label { display: block; margin-bottom: 12px; }
+    input, select { display: block; width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; }
+    button { padding: 7px 14px; margin: 4px 4px 4px 0; cursor: pointer; }
+    #errors { color: #b91c1c; }
+    #message { min-height: 1.5em; }
+    .hint { color: #555; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>จัดการบุคลากร</h1>
+    <nav><a href="/">หน้าหลัก</a><a href="/departments.html">แผนก</a><a href="/rank-form.html">วิทยฐานะ</a></nav>
+    <p><span id="who"></span> <button type="button" onclick="logout()">ออกจากระบบ</button></p>
+  </header>
+  <main>
+    <section class="box">
+      <form id="userForm">
+        <label>ชื่อ-สกุล <input id="full_name"></label>
+        <label>อีเมล <input id="email" type="email"></label>
+        <label>รหัสผ่าน <input id="password" type="password"></label>
+        <p id="passwordHint" class="hint" hidden>ตอนแก้ไขจะใช้รหัสผ่านเดิม</p>
+        <label>
+          บทบาท
+          <select id="role">
+            <option value="">-- เลือกบทบาท --</option>
+            <option value="evaluatee">evaluatee</option>
+            <option value="evaluator">evaluator</option>
+            <option value="admin">admin</option>
+          </select>
+        </label>
+        <label>
+          แผนก
+          <select id="department_id"><option value="">-- เลือก --</option></select>
+        </label>
+        <label>
+          วิทยฐานะ
+          <select id="academic_rank_id"><option value="">-- เลือก --</option></select>
+        </label>
+        <button id="saveBtn" type="submit">เพิ่มบุคลากร</button>
+        <button id="cancelBtn" type="button" hidden>ยกเลิก</button>
+      </form>
+      <p id="message" aria-live="polite"></p>
+      <ul id="errors"></ul>
+    </section>
+    <section class="box">
+      <h2>รายชื่อบุคลากร</h2>
+      <ul id="userList"></ul>
+    </section>
+  </main>
+  <script>
+    const userForm = document.getElementById('userForm');
+    const message = document.getElementById('message');
+    const errors = document.getElementById('errors');
+    const userList = document.getElementById('userList');
+    const passwordInput = document.getElementById('password');
+    const passwordHint = document.getElementById('passwordHint');
+    const saveBtn = document.getElementById('saveBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    let editId = null;
+
+    const token = localStorage.getItem('token');
+    if (!token) {
+      location.href = '/login.html';
+    } else if (localStorage.getItem('role') !== 'admin') {
+      location.href = '/me.html';
+    }
+    document.getElementById('who').innerHTML = localStorage.getItem('full_name');
+
+    function logout() {
+      localStorage.removeItem('token');
+      localStorage.removeItem('full_name');
+      localStorage.removeItem('role');
+      location.href = '/login.html';
+    }
+
+    function showErrors(items) {
+      errors.replaceChildren(...items.map((item) => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        return li;
+      }));
+    }
+
+    async function loadOptions(url, selectId, labelKey) {
+      const response = await fetch(url);
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.message || 'โหลดตัวเลือกไม่สำเร็จ');
+
+      const select = document.getElementById(selectId);
+      for (const item of json.data) {
+        const option = document.createElement('option');
+        option.value = item.id;
+        option.textContent = item[labelKey];
+        select.append(option);
+      }
+    }
+
+    async function loadUsers() {
+      const response = await fetch('/api/users');
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.message || 'โหลดรายชื่อบุคลากรไม่สำเร็จ');
+
+      userList.replaceChildren(...json.data.map((user) => {
+        const li = document.createElement('li');
+        li.append(document.createTextNode(
+          user.full_name + (user.department ? ' — ' + user.department : '') + ' '
+        ));
+
+        const editButton = document.createElement('button');
+        editButton.type = 'button';
+        editButton.textContent = 'แก้ไข';
+        editButton.addEventListener('click', () => startEdit(user.id));
+
+        const deleteButton = document.createElement('button');
+        deleteButton.type = 'button';
+        deleteButton.textContent = 'ลบ';
+        deleteButton.addEventListener('click', () => deleteUser(user));
+
+        li.append(editButton, deleteButton);
+        return li;
+      }));
+    }
+
+    async function loadPageData() {
+      try {
+        await Promise.all([
+          loadOptions('/api/departments', 'department_id', 'name'),
+          loadOptions('/api/academic-ranks', 'academic_rank_id', 'name'),
+          loadUsers()
+        ]);
+      } catch (error) {
+        console.error(error);
+        message.textContent = error.message;
+      }
+    }
+
+    async function startEdit(id) {
+      try {
+        const response = await fetch('/api/users/' + id);
+        const json = await response.json();
+        if (!response.ok) throw new Error(json.message || 'โหลดข้อมูลบุคลากรไม่สำเร็จ');
+
+        const user = json.data;
+        editId = user.id;
+        document.getElementById('full_name').value = user.full_name;
+        document.getElementById('email').value = user.email;
+        document.getElementById('role').value = user.role;
+        document.getElementById('department_id').value = user.department_id || '';
+        document.getElementById('academic_rank_id').value = user.academic_rank_id || '';
+        passwordInput.value = '';
+        passwordInput.disabled = true;
+        passwordInput.required = false;
+        passwordHint.hidden = false;
+        saveBtn.textContent = 'บันทึกการแก้ไข';
+        cancelBtn.hidden = false;
+        message.textContent = '';
+        showErrors([]);
+      } catch (error) {
+        console.error(error);
+        message.textContent = error.message;
+      }
+    }
+
+    function cancelEdit() {
+      editId = null;
+      userForm.reset();
+      passwordInput.disabled = false;
+      passwordInput.required = false;
+      passwordHint.hidden = true;
+      saveBtn.textContent = 'เพิ่มบุคลากร';
+      cancelBtn.hidden = true;
+    }
+
+    async function saveUser(event) {
+      event.preventDefault();
+      const body = {
+        full_name: document.getElementById('full_name').value,
+        email: document.getElementById('email').value,
+        role: document.getElementById('role').value,
+        department_id: document.getElementById('department_id').value,
+        academic_rank_id: document.getElementById('academic_rank_id').value
+      };
+      if (!editId) body.password = passwordInput.value;
+
+      try {
+        const response = await fetch(
+          editId ? '/api/users/' + editId : '/api/users',
+          {
+            method: editId ? 'PUT' : 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + token
+            },
+            body: JSON.stringify(body)
+          }
+        );
+        const json = await response.json();
+        if (response.status === 401) {
+          logout();
+          return;
+        }
+        message.textContent = response.status + ' ' + json.message;
+        showErrors(response.status === 400 && Array.isArray(json.data) ? json.data : []);
+
+        if (response.ok) {
+          cancelEdit();
+          await loadUsers();
+        }
+      } catch (error) {
+        console.error(error);
+        message.textContent = 'ส่งข้อมูลไม่สำเร็จ: ' + error.message;
+      }
+    }
+
+    async function deleteUser(user) {
+      if (!confirm('ลบบุคลากร ' + user.full_name + ' ใช่ไหม')) return;
+
+      try {
+        const response = await fetch('/api/users/' + user.id, {
+          method: 'DELETE',
+          headers: { 'Authorization': 'Bearer ' + token }
+        });
+        const json = await response.json();
+        if (response.status === 401) {
+          logout();
+          return;
+        }
+        message.textContent = response.status + ' ' + json.message;
+        showErrors([]);
+        if (response.ok) await loadUsers();
+      } catch (error) {
+        console.error(error);
+        message.textContent = 'ลบข้อมูลไม่สำเร็จ: ' + error.message;
+      }
+    }
+
+    userForm.addEventListener('submit', saveUser);
+    cancelBtn.addEventListener('click', cancelEdit);
+    loadPageData();
+  </script>
+</body>
+</html>

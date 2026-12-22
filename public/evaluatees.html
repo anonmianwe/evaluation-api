@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>รายชื่อผู้รับการประเมิน</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; background: #f5f5f5; color: #222; }
+    header { background: #1f3a5f; color: white; padding: 16px 24px; }
+    header h1 { margin: 0 0 8px; font-size: 24px; }
+    main { padding: 24px; }
+    #message { min-height: 1.5em; }
+    #evaluatees { background: white; border: 1px solid #ddd; padding: 16px 36px; }
+    button { padding: 7px 14px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>รายชื่อผู้รับการประเมิน</h1>
+    <p><span id="who"></span> <button type="button" onclick="logout()">ออกจากระบบ</button></p>
+  </header>
+  <main>
+    <p id="message" aria-live="polite">กำลังโหลดรายชื่อ...</p>
+    <ul id="evaluatees"></ul>
+  </main>
+  <script>
+    const token = localStorage.getItem('token');
+    const message = document.getElementById('message');
+    const list = document.getElementById('evaluatees');
+
+    if (!token) {
+      location.href = '/login.html';
+    }
+    document.getElementById('who').textContent = localStorage.getItem('full_name') || '';
+
+    function logout() {
+      localStorage.removeItem('token');
+      localStorage.removeItem('full_name');
+      localStorage.removeItem('role');
+      location.href = '/login.html';
+    }
+
+    async function showEvaluatees() {
+      try {
+        const response = await fetch('/api/users/evaluatees', {
+          headers: { 'Authorization': 'Bearer ' + token }
+        });
+        const json = await response.json();
+
+        if (response.status === 401) {
+          logout();
+          return;
+        }
+        if (response.status === 403) {
+          message.textContent = response.status + ' ' + json.message;
+          return;
+        }
+        if (!response.ok) {
+          throw new Error(json.message || 'โหลดรายชื่อไม่สำเร็จ');
+        }
+
+        message.textContent = json.message;
+        list.replaceChildren(...json.data.map((user) => {
+          const item = document.createElement('li');
+          item.textContent = user.full_name + ' — ' + (user.department || '-');
+          return item;
+        }));
+      } catch (error) {
+        console.error(error);
+        message.textContent = 'โหลดรายชื่อไม่สำเร็จ: ' + error.message;
+      }
+    }
+
+    if (token) {
+      showEvaluatees();
+    }
+  </script>
+</body>
+</html>

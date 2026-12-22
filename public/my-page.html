@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ระบบประเมินบุคลากร</title>
+  <style>
+    :root { color-scheme: light; font: 16px "Sarabun", "Noto Sans Thai", Tahoma, sans-serif; color: #263445; background: #f4f6f9; --border: #dce2e9; --muted: #718096; }
+    * { box-sizing: border-box; }
+    body { min-width: 320px; min-height: 100vh; margin: 0; padding: 32px 20px; }
+    .page { width: min(100%, 980px); margin: auto; }
+    .panel { border: 1px solid var(--border); border-radius: 12px; background: #fff; box-shadow: 0 3px 12px #2233470a; }
+    #pageHeader { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 24px; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(1.2rem, 3vw, 1.55rem); letter-spacing: -.02em; }
+    .student { color: #536174; font-size: .9rem; text-align: right; }
+    #msg { margin: 14px 0 18px; padding: 12px 16px; color: #536174; font-size: .95rem; }
+    .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .list-panel { min-width: 0; padding: 20px; }
+    h2 { margin-bottom: 14px; font-size: 1.05rem; }
+    .list-box { min-height: 150px; margin: 0; padding: 8px 14px; list-style: none; border: 1px solid #e3e8ee; border-radius: 8px; background: #fafbfd; }
+    .list-box li { padding: 7px 0; line-height: 1.45; }
+    .list-box li.empty { color: var(--muted); font-size: .9rem; }
+    .hint { margin: 10px 2px 0; color: var(--muted); font-size: .82rem; }
+    #pageFooter { margin-top: 18px; padding: 12px 16px; color: #657286; font-size: .9rem; text-align: center; }
+    @media (max-width: 640px) {
+      body { padding: 18px 14px; }
+      #pageHeader { align-items: flex-start; flex-direction: column; gap: 6px; padding: 18px; }
+      .student { text-align: left; }
+      .columns { grid-template-columns: 1fr; gap: 14px; }
+      .list-panel { padding: 17px; }
+      .list-box { min-height: 100px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="panel" id="pageHeader">
+      <h1>ระบบประเมินบุคลากร</h1>
+      <p class="student">นายอานนท์ เมียนวี 037</p>
+    </header>
+
+    <p class="panel" id="msg" role="status" aria-live="polite">กำลังโหลดข้อมูลจาก API...</p>
+
+    <div class="columns">
+      <section class="panel list-panel" aria-labelledby="departmentsHeading">
+        <h2 id="departmentsHeading">แผนกในวิทยาลัย</h2>
+        <ul class="list-box" id="deptList"></ul>
+        <p class="hint">รายการแผนก</p>
+      </section>
+
+      <section class="panel list-panel" aria-labelledby="usersHeading">
+        <h2 id="usersHeading">บุคลากร</h2>
+        <ul class="list-box" id="userList"></ul>
+        <p class="hint">รายชื่อบุคลากร</p>
+      </section>
+    </div>
+
+    <footer class="panel" id="pageFooter">วิชา Back-End 31901-2005</footer>
+  </main>
+
+  <script>
+    // ข้อ 2.5: แผนกทุกแผนก บรรทัดละแผนก รูปแบบ "1. เทคโนโลยีสารสนเทศ"
+    async function showDepartments() {
+      const res = await fetch('/api/departments');
+      const json = await res.json();
+      document.getElementById('msg').innerHTML = json.message;
+      let html = '';
+      for (const d of json.data) {
+        html = html + '<li>' + d.id + '. ' + d.name + '</li>';
+      }
+      document.getElementById('deptList').innerHTML = html;
+    }
+
+    // ข้อ 2.6: บุคลากรทุกคน บรรทัดละคน รูปแบบ "ชื่อ-สกุล แผนก ชื่อแผนก"
+    async function showUsers() {
+      const res = await fetch('/api/users');
+      const json = await res.json();
+      let html = '';
+      for (const p of json.data) {
+        html = html + '<li>' + p.full_name + ' แผนก ' + p.department + '</li>';
+      }
+      document.getElementById('userList').innerHTML = html;
+    }
+
+    showDepartments();
+    showUsers();
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>จัดการวิทยฐานะ</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; background: #f5f5f5; color: #222; }
+    header { background: #1f3a5f; color: white; padding: 16px 24px; }
+    header h1 { margin: 0 0 8px; font-size: 24px; }
+    nav a { color: white; margin-right: 16px; }
+    main { display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; }
+    .box { flex: 1 1 320px; background: white; padding: 16px; border: 1px solid #ddd; }
+    label { display: block; margin-bottom: 12px; }
+    input { display: block; width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; }
+    button { padding: 7px 14px; margin: 4px 4px 4px 0; cursor: pointer; }
+    #errors { color: #b91c1c; }
+    #message { min-height: 1.5em; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>จัดการวิทยฐานะ</h1>
+    <a href="/">หน้าหลัก</a><a href="/user-form.html">บุคลากร</a>
+    <p><span id="who"></span> <button onclick="logout()">ออกจากระบบ</button></p>
+  </header>
+  <main>
+    <section class="box">
+      <form id="rankForm">
+        <label>ชื่อวิทยฐานะ <input id="name"></label>
+        <label>ลำดับ (1–20) <input id="sort_order" type="number" min="1" max="20"></label>
+        <button id="saveBtn" type="submit">บันทึก</button>
+        <button id="cancelBtn" type="button" hidden>ยกเลิก</button>
+      </form>
+      <p id="message" aria-live="polite"></p>
+      <ul id="errors"></ul>
+    </section>
+    <section class="box">
+      <h2>วิทยฐานะทั้งหมด</h2>
+      <ul id="rankList"></ul>
+    </section>
+  </main>
+  <script>
+    const rankForm = document.getElementById('rankForm');
+    const message = document.getElementById('message');
+    const errors = document.getElementById('errors');
+    const rankList = document.getElementById('rankList');
+    const saveBtn = document.getElementById('saveBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+
+    // อ่าน token ที่หน้า login เก็บไว้ ถ้าไม่มี ให้ไปหน้า login
+    const token = localStorage.getItem('token');
+    if (!token) {
+      location.href = '/login.html';
+    }
+     // หน้านี้สำหรับ admin เท่านั้น บทบาทอื่นให้ไปหน้าข้อมูลของตัวเอง
+    if (localStorage.getItem('role') !== 'admin') {
+      location.href = '/me.html';
+    }
+
+    document.getElementById('who').innerHTML = localStorage.getItem('full_name');
+ 
+    // ออกจากระบบ: ลบ token แล้วไปหน้า login
+    function logout() {
+      localStorage.removeItem('token');
+      localStorage.removeItem('full_name');
+      localStorage.removeItem('role');
+      location.href = '/login.html';
+    }
+
+    let editId = null;
+
+    function showErrors(items) {
+      errors.replaceChildren(...items.map((item) => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        return li;
+      }));
+    }
+
+    async function showRanks() {
+      try {
+        const response = await fetch('/api/academic-ranks');
+        const json = await response.json();
+        if (!response.ok) throw new Error(json.message || 'โหลดวิทยฐานะไม่สำเร็จ');
+
+        rankList.replaceChildren(...json.data.map((rank) => {
+          const li = document.createElement('li');
+          li.append(document.createTextNode(rank.sort_order + '. ' + rank.name + ' '));
+
+          const editButton = document.createElement('button');
+          editButton.type = 'button';
+          editButton.textContent = 'แก้ไข';
+          editButton.addEventListener('click', () => startEdit(rank));
+
+          const deleteButton = document.createElement('button');
+          deleteButton.type = 'button';
+          deleteButton.textContent = 'ลบ';
+          deleteButton.addEventListener('click', () => deleteRank(rank));
+
+          li.append(editButton, deleteButton);
+          return li;
+        }));
+      } catch (error) {
+        console.error(error);
+        message.textContent = error.message;
+      }
+    }
+
+    function startEdit(rank) {
+      editId = rank.id;
+      document.getElementById('name').value = rank.name;
+      document.getElementById('sort_order').value = rank.sort_order;
+      saveBtn.textContent = 'บันทึกการแก้ไข';
+      cancelBtn.hidden = false;
+      message.textContent = '';
+      showErrors([]);
+    }
+
+    function cancelEdit() {
+      editId = null;
+      rankForm.reset();
+      saveBtn.textContent = 'บันทึก';
+      cancelBtn.hidden = true;
+    }
+
+    async function saveRank(event) {
+      event.preventDefault();
+      const body = {
+        name: document.getElementById('name').value,
+        sort_order: document.getElementById('sort_order').value
+      };
+
+      try {
+        const response = await fetch(
+          editId ? '/api/academic-ranks/' + editId : '/api/academic-ranks',
+          {
+            method: editId ? 'PUT' : 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + token
+            },
+            body: JSON.stringify(body)
+          }
+        );
+        const json = await response.json();
+        if (response.status === 401) {
+          logout();
+          return;
+        }
+        message.textContent = response.status + ' ' + json.message;
+        showErrors(response.status === 400 && Array.isArray(json.data) ? json.data : []);
+
+        if (response.ok) {
+          cancelEdit();
+          await showRanks();
+        }
+      } catch (error) {
+        console.error(error);
+        message.textContent = 'ส่งข้อมูลไม่สำเร็จ: ' + error.message;
+      }
+    }
+
+    async function deleteRank(rank) {
+      if (!confirm('ลบวิทยฐานะ ' + rank.name + ' ใช่ไหม')) return;
+
+      try {
+        const response = await fetch('/api/academic-ranks/' + rank.id, {
+          method: 'DELETE',
+          headers: { 'Authorization': 'Bearer ' + token }
+        });
+        const json = await response.json();
+        if (response.status === 401) {
+          logout();
+          return;
+        }
+        message.textContent = response.status + ' ' + json.message;
+        showErrors([]);
+        if (response.ok) await showRanks();
+      } catch (error) {
+        console.error(error);
+        message.textContent = 'ลบข้อมูลไม่สำเร็จ: ' + error.message;
+      }
+    }
+
+    rankForm.addEventListener('submit', saveRank);
+    cancelBtn.addEventListener('click', cancelEdit);
+    showRanks();
+  </script>
+</body>
+</html>

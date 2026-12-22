@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>ข้อมูลของฉัน</title>
+</head>
+<body>
+  <h1>ข้อมูลของฉัน</h1>
+  <p><span id="who"></span> <button onclick="logout()">ออกจากระบบ</button></p>
+  <div id="info"></div>
+ 
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) {
+      location.href = '/login.html';
+    }
+    document.getElementById('who').innerHTML = localStorage.getItem('full_name');
+ 
+    function logout() {
+      localStorage.removeItem('token');
+      localStorage.removeItem('full_name');
+      localStorage.removeItem('role');
+      location.href = '/login.html';
+    }
+ 
+    // ขอข้อมูลของตัวเองจาก GET /api/auth/me (ต้องส่ง token)
+    async function showMe() {
+      const res = await fetch('/api/auth/me', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      const json = await res.json();
+      if (res.status === 401) {
+        logout();
+        return;
+      }
+      const u = json.data;
+      document.getElementById('info').innerHTML =
+        '<p>ชื่อ: ' + u.full_name + '</p>' +
+        '<p>อีเมล: ' + u.email + '</p>' +
+        '<p>บทบาท: ' + u.role + '</p>' +
+        '<p>แผนก: ' + u.department + '</p>';
+    }
+ 
+    showMe();
+  </script>
+</body>
+</html>
